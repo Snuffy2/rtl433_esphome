@@ -248,7 +248,7 @@ uv sync --dev
 
 - Validates the ESPHome config.
 - Compiles with `PLATFORMIO_BUILD_JOBS=1` (applies to `platformio` toolchain profiles).
-- Sets `UV_NO_CONFIG=1` so this repository's `[tool.uv]` overrides do not leak into the Python environment ESPHome installs for ESP-IDF.
+- Compiles with `UV_NO_CONFIG=1` so this repository's `[tool.uv]` overrides do not leak into the Python environment ESPHome installs for ESP-IDF. ESP-IDF 6.1 pins `cryptography<49`, so that environment stays on `cryptography` 48.x until Espressif raises the limit; the repository's own `.venv` keeps the security overrides.
 - With `--firmware-output PATH`, writes the path of the built `firmware.ota.bin` (the OTA app image) to `PATH`.
 - Builds `rtl433-esphome-heltec-lora-32-v2.yaml` by default.
 - Passes `rtl433_esphome_ref` through to ESPHome as the external component Git ref.

@@ -286,10 +286,10 @@ def test_build_defaults_to_compile_without_preflight(tmp_path: Path) -> None:
         {"config": 1, "compile": 1},
     )
     assert not preflight_log.exists()
-    # ESPHome's ESP-IDF toolchain runs `uv pip install` from the repo root; the
-    # repo's uv overrides must not leak into the ESP-IDF Python environment.
+    # Only compile installs ESP-IDF's Python environment (via `uv pip install` from
+    # the repo root), so only compile runs without the repo's uv overrides.
     uv_no_config = python_log.with_name("uv-no-config.log").read_text(encoding="utf-8")
-    assert uv_no_config.splitlines() == ["1", "1"]
+    assert uv_no_config.splitlines() == ["unset", "1"]
 
 
 @pytest.mark.parametrize(
