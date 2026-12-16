@@ -141,6 +141,11 @@ RTL433_NATIVE_LIBRARIES = (
     ("SPI", None, None),
     ("EEPROM", None, None),
 )
+# arduino-esp32's Network library is registered as "Networking" in its
+# library.properties (PlatformIO lookup), but the ESP-IDF toolchain enables
+# Arduino libraries by directory name.
+PLATFORMIO_NETWORK_LIBRARY = "Networking"
+ESP_IDF_NETWORK_LIBRARY = "Network"
 
 
 CONF_EXTRA_SCRIPTS = "extra_scripts"
@@ -773,7 +778,7 @@ async def to_code(config: dict[str, Any]) -> None:
     for pin_key, build_flag_name in pin_build_flags:
         cg.add_build_flag(f"-DRF_MODULE_{build_flag_name}={radio_pins[pin_key]}")
     for name, version, repository in RTL433_NATIVE_LIBRARIES:
-        cg.add_library(name, version, repository)
+        cg.add_library(_toolchain_library_name(name), version, repository)
 
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
@@ -860,6 +865,22 @@ async def to_code(config: dict[str, Any]) -> None:
     if CONF_STATUS_BUTTON in config:
         status_button = await button.new_button(config[CONF_STATUS_BUTTON])
         cg.add(status_button.set_parent(var))
+
+
+def _toolchain_library_name(name: str) -> str:
+    """Return the library name the active ESPHome toolchain resolves.
+
+    Args:
+        name: Library name as declared for PlatformIO.
+
+    Returns:
+        The ESP-IDF toolchain's Arduino library name for the Network library,
+        otherwise the unchanged PlatformIO name.
+    """
+
+    if name == PLATFORMIO_NETWORK_LIBRARY and CORE.using_toolchain_esp_idf:
+        return ESP_IDF_NETWORK_LIBRARY
+    return name
 
 
 def _normalize_extra_scripts_platformio_option() -> None:
