@@ -104,6 +104,7 @@ esphome:
   devices:
     - id: garage_fridge_device
       name: Garage Fridge
+      relation: via
 
 time:
   - platform: homeassistant

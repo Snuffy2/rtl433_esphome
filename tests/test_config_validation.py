@@ -424,6 +424,18 @@ class FakeButtonModule:
         return gateway_button
 
 
+@dataclass
+class FakeOtaModule:
+    """Test double for the ESPHome OTA codegen helpers."""
+
+    state_listener_requests: int = 0
+
+    def request_ota_state_listeners(self) -> None:
+        """Record a request for an OTA global state listener slot."""
+
+        self.state_listener_requests += 1
+
+
 @dataclass(frozen=True)
 class FakeTimePeriod:
     """Small stand-in for ESPHome time period values."""
@@ -443,6 +455,7 @@ class FakeCodegenEnvironment:
     text: FakeTextModule
     switch: FakeSwitchModule
     button: FakeButtonModule
+    ota: FakeOtaModule
 
 
 def install_codegen_fakes(
@@ -470,6 +483,7 @@ def install_codegen_fakes(
     fake_text = FakeTextModule()
     fake_switch = FakeSwitchModule()
     fake_button = FakeButtonModule()
+    fake_ota = FakeOtaModule()
     monkeypatch.setattr(rtl433_native, "cg", fake_cg)
     monkeypatch.setattr(rtl433_native, "sensor", fake_sensor)
     monkeypatch.setattr(rtl433_native, "binary_sensor", fake_binary_sensor)
@@ -477,6 +491,7 @@ def install_codegen_fakes(
     monkeypatch.setattr(rtl433_native, "text", fake_text)
     monkeypatch.setattr(rtl433_native, "switch", fake_switch)
     monkeypatch.setattr(rtl433_native, "button", fake_button)
+    monkeypatch.setattr(rtl433_native, "ota", fake_ota)
     return FakeCodegenEnvironment(
         gateway=gateway,
         codegen=fake_cg,
@@ -486,6 +501,7 @@ def install_codegen_fakes(
         text=fake_text,
         switch=fake_switch,
         button=fake_button,
+        ota=fake_ota,
     )
 
 
@@ -587,10 +603,9 @@ def assert_codegen_dependencies(
     assert fake_env.codegen.build_flags == EXPECTED_BUILD_FLAGS
     assert fake_env.codegen.platformio_options == EXPECTED_PLATFORMIO_OPTIONS
     assert fake_env.codegen.libraries == EXPECTED_LIBRARIES
-    if expect_ota_listener:
-        assert "USE_OTA_STATE_LISTENER" in fake_env.codegen.defines
-    else:
-        assert "USE_OTA_STATE_LISTENER" not in fake_env.codegen.defines
+    # The OTA component owns USE_OTA_STATE_LISTENER and the listener slot count.
+    assert "USE_OTA_STATE_LISTENER" not in fake_env.codegen.defines
+    assert fake_env.ota.state_listener_requests == (1 if expect_ota_listener else 0)
 
 
 def gateway_diagnostic_overrides(prefix: str) -> dict[str, dict[str, str]]:
