@@ -9,7 +9,7 @@ from typing import Any
 
 from esphome import automation
 import esphome.codegen as cg
-from esphome.components import binary_sensor, button, sensor, switch, text, text_sensor, time
+from esphome.components import binary_sensor, button, ota, sensor, switch, text, text_sensor, time
 import esphome.config_validation as cv
 from esphome.const import (
     CONF_DEVICE_ID,
@@ -760,7 +760,9 @@ async def to_code(config: dict[str, Any]) -> None:
     cg.add_build_flag(ARDUINO_NETWORK_INCLUDE_FLAG)
     cg.add_build_flag(LEDC_COMPAT_INCLUDE_FLAG)
     if CONF_OTA in (CORE.config or {}):
-        cg.add_define("USE_OTA_STATE_LISTENER")
+        # Use the OTA API so ESPHome also reserves this gateway's global
+        # listener slot (ESPHOME_OTA_GLOBAL_LISTENER_COUNT in 2026.12+).
+        ota.request_ota_state_listeners()
     cg.add_platformio_option("lib_ldf_mode", "chain+")
     cg.add_platformio_option(CONF_EXTRA_SCRIPTS, [RTL433_ESP_PREBUILD_SCRIPT])
     radio_config = config[CONF_RADIO]
