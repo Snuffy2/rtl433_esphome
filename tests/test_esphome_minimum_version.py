@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -53,7 +54,8 @@ def test_reads_repository_lower_bound() -> None:
 
     assert result.returncode == 0, result.stderr
     version = result.stdout.strip()
-    assert f'"esphome>={version},' in (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert re.search(rf'"esphome>={re.escape(version)}[",]', pyproject)
 
 
 @pytest.mark.parametrize(
