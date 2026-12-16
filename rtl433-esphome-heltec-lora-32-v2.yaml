@@ -10,8 +10,10 @@ esphome:
   devices:
     - id: garage_fridge_device
       name: Garage Fridge
+      relation: via
     - id: garage_freezer_device
       name: Garage Freezer
+      relation: via
 
 esp32:
   board: heltec_wifi_kit_32_v2
