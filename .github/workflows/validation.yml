@@ -15,8 +15,14 @@ permissions:
 
 jobs:
   validation:
-    name: Test and build
+    name: Test and build (ESPHome ${{ matrix.esphome }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # minimum: the lower bound declared for esphome in pyproject.toml.
+        # latest: the newest release allowed by that declared range.
+        esphome: [minimum, latest]
     permissions:
       contents: read
       pull-requests: read
@@ -88,12 +94,28 @@ jobs:
             ~/.platformio/.cache
             ~/.platformio/packages
             .esphome/external_components
-          key: ${{ runner.os }}-validation-${{ github.event.pull_request.head.repo.full_name || github.repository }}-esphome-pio-${{ hashFiles('pyproject.toml', 'uv.lock', 'rtl433-esphome-heltec-lora-32-v2.yaml', 'components/rtl433_native/__init__.py') }}
+          key: ${{ runner.os }}-validation-${{ github.event.pull_request.head.repo.full_name || github.repository }}-esphome-${{ matrix.esphome }}-pio-${{ hashFiles('pyproject.toml', 'uv.lock', 'rtl433-esphome-heltec-lora-32-v2.yaml', 'components/rtl433_native/__init__.py') }}
           restore-keys: |
-            ${{ runner.os }}-validation-${{ github.event.pull_request.head.repo.full_name || github.repository }}-esphome-pio-
+            ${{ runner.os }}-validation-${{ github.event.pull_request.head.repo.full_name || github.repository }}-esphome-${{ matrix.esphome }}-pio-
+
+      - name: Select the ESPHome version
+        env:
+          ESPHOME_TARGET: ${{ matrix.esphome }}
+        run: |
+          set -euo pipefail
+          # Re-resolve uv.lock on the runner only, so the declared overrides still apply.
+          if [[ "$ESPHOME_TARGET" == minimum ]]; then
+            minimum="$(python .github/scripts/esphome_minimum_version.py pyproject.toml)"
+            uv lock --upgrade-package "esphome==${minimum}"
+          else
+            uv lock --upgrade-package esphome
+          fi
 
       - name: Install dependencies
         run: uv sync --locked --dev
+
+      - name: Report the ESPHome version under test
+        run: ./.venv/bin/python -m esphome version
 
       - name: Run tests
         run: ./.venv/bin/pytest
