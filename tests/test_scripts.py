@@ -55,7 +55,8 @@ def install_python_stub(
             command that generates build files.
 
     Returns:
-        Path to the invocation log file.
+        Path to the invocation log file. The ``UV_NO_CONFIG`` value seen by each
+        invocation is logged to ``uv-no-config.log`` beside it.
     """
     python_path = tmp_path / ".venv" / "bin" / "python"
     python_path.parent.mkdir(parents=True)
@@ -63,6 +64,10 @@ def install_python_stub(
     script_lines = [
         "#!/usr/bin/env bash",
         f"printf '%s\\n' \"$*\" >> {shlex.quote(str(log_path))}",
+        (
+            "printf '%s\\n' \"${UV_NO_CONFIG-unset}\" >> "
+            f"{shlex.quote(str(log_path.with_name('uv-no-config.log')))}"
+        ),
     ]
     if generated_platformio_ini is not None:
         script_lines.extend(
@@ -281,6 +286,10 @@ def test_build_defaults_to_compile_without_preflight(tmp_path: Path) -> None:
         {"config": 1, "compile": 1},
     )
     assert not preflight_log.exists()
+    # ESPHome's ESP-IDF toolchain runs `uv pip install` from the repo root; the
+    # repo's uv overrides must not leak into the ESP-IDF Python environment.
+    uv_no_config = python_log.with_name("uv-no-config.log").read_text(encoding="utf-8")
+    assert uv_no_config.splitlines() == ["1", "1"]
 
 
 @pytest.mark.parametrize(
@@ -324,7 +333,7 @@ def test_build_exports_firmware_from_external_config_root(tmp_path: Path) -> Non
     config_dir.mkdir()
     config = config_dir / "release-firmware.yaml"
     config.write_text("esphome:\n  name: release-test\n", encoding="utf-8")
-    firmware = config_dir / ".esphome" / "build" / "release-test" / "firmware.bin"
+    firmware = config_dir / ".esphome" / "build" / "release-test" / "build" / "firmware.ota.bin"
     install_python_stub(tmp_path, generated_firmware=firmware)
     output = config_dir / "firmware-path"
 
@@ -348,13 +357,13 @@ def test_build_rejects_ambiguous_firmware_output(tmp_path: Path, firmware_count:
     config = config_dir / "release-firmware.yaml"
     config.write_text("esphome:\n  name: release-test\n", encoding="utf-8")
     generated_firmware = (
-        config_dir / ".esphome" / "build" / "release-test" / "firmware.bin"
+        config_dir / ".esphome" / "build" / "release-test" / "build" / "firmware.ota.bin"
         if firmware_count
         else None
     )
     install_python_stub(tmp_path, generated_firmware=generated_firmware)
     if firmware_count == 2:
-        second = config_dir / ".esphome" / "build" / "other-test" / "firmware.bin"
+        second = config_dir / ".esphome" / "build" / "other-test" / "build" / "firmware.ota.bin"
         second.parent.mkdir(parents=True)
         second.write_bytes(b"other firmware")
 

@@ -78,6 +78,11 @@ if [[ ! -x ./.venv/bin/python ]]; then
   exit 1
 fi
 
+# ESPHome's ESP-IDF toolchain installs its Python environment with `uv pip install`
+# from this directory. Keep the repo's [tool.uv] overrides (for example
+# cryptography>=50) out of it; they conflict with ESP-IDF's pinned constraints.
+export UV_NO_CONFIG=1
+
 esphome_command=(./.venv/bin/python -m esphome)
 if [[ -n "$rtl433_esphome_url" ]]; then
   esphome_command+=(-s rtl433_esphome_url "$rtl433_esphome_url")
@@ -103,9 +108,9 @@ if [[ -n "$firmware_output" ]]; then
   firmware_files=()
   while IFS= read -r candidate; do
     firmware_files+=("$candidate")
-  done < <(find "$esphome_build_root" -type f -name firmware.bin -print | sort)
+  done < <(find "$esphome_build_root" -type f -name firmware.ota.bin -print | sort)
   [[ "${#firmware_files[@]}" -eq 1 ]] || {
-    echo "Expected exactly one firmware.bin under $esphome_build_root; found ${#firmware_files[@]}." >&2
+    echo "Expected exactly one firmware.ota.bin under $esphome_build_root; found ${#firmware_files[@]}." >&2
     exit 1
   }
   printf '%s\n' "${firmware_files[0]}" > "$firmware_output"
