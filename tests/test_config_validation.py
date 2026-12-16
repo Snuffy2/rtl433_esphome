@@ -21,7 +21,7 @@ from esphome.const import (
     CONF_PLATFORMIO_OPTIONS,
     CONF_PROJECT,
 )
-from esphome.core import CORE
+from esphome.core import CORE, Toolchain
 import esphome.final_validate as fv
 import pytest
 
@@ -1390,6 +1390,41 @@ async def test_to_code_uses_configured_radio_module(monkeypatch: pytest.MonkeyPa
     assert "-DRF_MODULE_GDO2=34" in fake_env.codegen.build_flags
     assert "-DRF_MODULE_DIO0=26" not in fake_env.codegen.build_flags
     assert "-DRF_MODULE_DIO2=34" not in fake_env.codegen.build_flags
+
+
+@pytest.mark.parametrize(
+    ("toolchain", "network_library"),
+    [
+        (Toolchain.PLATFORMIO, "Networking"),
+        (Toolchain.ESP_IDF, "Network"),
+    ],
+)
+async def test_to_code_uses_toolchain_network_library_name(
+    monkeypatch: pytest.MonkeyPatch, toolchain: Toolchain, network_library: str
+) -> None:
+    """Request the Arduino Network library by the name each toolchain resolves."""
+
+    monkeypatch.setattr(CORE, "toolchain", toolchain)
+    prefix = f"Toolchain {toolchain.value} Fixture"
+    config = CONFIG_SCHEMA(
+        {
+            CONF_ID: "gateway_id",
+            **REQUIRED_TIME_CONFIG,
+            CONF_CANDIDATES: [],
+            CONF_STALE_AFTER: "1min",
+            **gateway_diagnostic_overrides(prefix),
+            **gateway_control_overrides(prefix),
+            CONF_KNOWN_SENSORS: [known_sensor_config(prefix, ["temperature"])],
+        }
+    )
+    fake_env = install_codegen_fakes_for_config(monkeypatch, config)
+
+    await to_code(config)
+
+    library_names = [name for name, _version, _repository in fake_env.codegen.libraries]
+    other_network_library = ({"Network", "Networking"} - {network_library}).pop()
+    assert network_library in library_names
+    assert other_network_library not in library_names
 
 
 def test_config_schema_expands_known_sensor_entities() -> None:
