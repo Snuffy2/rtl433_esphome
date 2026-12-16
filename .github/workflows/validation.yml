@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 jobs:
-  validation-matrix:
+  validation:
     name: Test and build (ESPHome ${{ matrix.esphome }})
     runs-on: ubuntu-latest
     strategy:
@@ -128,18 +128,3 @@ jobs:
         env:
           RTL433_ESPHOME_URL: https://github.com/${{ github.event.pull_request.head.repo.full_name || github.repository }}.git
           RTL433_ESPHOME_REF: ${{ github.event.pull_request.head.sha || github.sha }}
-
-  validation:
-    # Keep the "Test and build" check name required by the main branch ruleset.
-    name: Test and build
-    if: ${{ always() }}
-    needs: validation-matrix
-    runs-on: ubuntu-latest
-    permissions: {}
-    steps:
-      - name: Require every ESPHome version to pass
-        env:
-          MATRIX_RESULT: ${{ needs.validation-matrix.result }}
-        run: |
-          echo "ESPHome version matrix result: ${MATRIX_RESULT}"
-          test "${MATRIX_RESULT}" = success
