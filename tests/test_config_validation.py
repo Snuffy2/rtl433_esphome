@@ -18,7 +18,6 @@ from esphome.const import (
     CONF_INTERNAL,
     CONF_NAME,
     CONF_OTA,
-    CONF_PLATFORMIO_OPTIONS,
     CONF_PROJECT,
 )
 from esphome.core import CORE, Toolchain
@@ -38,7 +37,6 @@ from components.rtl433_native import (
     CONF_DIO2,
     CONF_DISCOVERY_MODE,
     CONF_ENTITIES,
-    CONF_EXTRA_SCRIPTS,
     CONF_FREQUENCY,
     CONF_HUMIDITY,
     CONF_KEY,
@@ -66,7 +64,6 @@ from components.rtl433_native import (
     CONFIG_SCHEMA,
     DEFAULT_RADIO_CONFIG,
     ESPHOME_PROJECT_NAME,
-    RTL433_ESP_PREBUILD_SCRIPT,
     _validate_gateway_entity_names,
     _validate_known_sensor_keys,
     _validate_mapping,
@@ -100,15 +97,14 @@ class IdLike(Protocol):
 
 EXPECTED_PLATFORMIO_OPTIONS = [
     ("lib_ldf_mode", "chain+"),
-    (CONF_EXTRA_SCRIPTS, [RTL433_ESP_PREBUILD_SCRIPT]),
 ]
 EXPECTED_LIBRARIES = [
     (
         "rtl_433_ESP",
         None,
-        "https://github.com/NorthernMan54/rtl_433_ESP.git#v0.5.1",
+        "https://github.com/NorthernMan54/rtl_433_ESP.git#v0.7.0",
     ),
-    ("RadioLib", "^7.2.1", None),
+    ("RadioLib", "^7.7.1", None),
     ("Networking", None, None),
     ("SPI", None, None),
     ("EEPROM", None, None),
@@ -798,16 +794,6 @@ def test_arduino_network_include_flag_quotes_platformio_path() -> None:
     )
 
 
-def test_rtl433_esp_prebuild_script_uses_absolute_path() -> None:
-    """Keep PlatformIO extra_scripts independent from generated build directory depth."""
-
-    script_scope, script_path = RTL433_ESP_PREBUILD_SCRIPT.split(":", 1)
-
-    assert script_scope == "pre"
-    assert Path(script_path).is_absolute()
-    assert Path(script_path).name == "rtl433_esp_prebuild.py"
-
-
 def test_validate_stale_after_accepts_uint32_millisecond_value() -> None:
     """Accept stale durations that fit C++ uint32_t millisecond storage."""
 
@@ -1064,44 +1050,6 @@ async def test_to_code_wires_required_entities_only(monkeypatch: pytest.MonkeyPa
         assert call in fake_env.codegen.added
     for call in fake_env.text.texts[0].calls:
         assert call in fake_env.codegen.added
-
-
-async def test_to_code_normalizes_user_extra_script_string(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Preserve ESPHome shorthand extra scripts when adding the prebuild hook."""
-
-    core_config: dict[str, Any] = {
-        CONF_ESPHOME: {
-            CONF_PLATFORMIO_OPTIONS: {
-                CONF_EXTRA_SCRIPTS: "user_script.py",
-            }
-        }
-    }
-    monkeypatch.setattr(CORE, "config", core_config)
-
-    config = CONFIG_SCHEMA(
-        {
-            CONF_ID: "gateway_id",
-            CONF_CANDIDATE_LIMIT: 1,
-            CONF_LED_PIN: 25,
-            CONF_RADIO: DEFAULT_RADIO_CONFIG,
-            CONF_STALE_AFTER: "1min",
-            CONF_TIME_ID: "time_id",
-            CONF_KNOWN_SENSORS: [known_sensor_config("Extra Script Fixture", ["temperature"])],
-            CONF_CANDIDATES: [],
-            **gateway_diagnostic_overrides("Extra Script Fixture"),
-            **gateway_control_overrides("Extra Script Fixture"),
-        }
-    )
-    fake_env = install_codegen_fakes_for_config(monkeypatch, config)
-
-    await to_code(config)
-
-    assert core_config[CONF_ESPHOME][CONF_PLATFORMIO_OPTIONS][CONF_EXTRA_SCRIPTS] == [
-        "user_script.py"
-    ]
-    assert fake_env.codegen.platformio_options == EXPECTED_PLATFORMIO_OPTIONS
 
 
 async def test_to_code_sanitizes_generated_mapping_text_id_only(
