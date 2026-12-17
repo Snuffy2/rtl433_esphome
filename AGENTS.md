@@ -36,24 +36,13 @@
 
 - Use the repo's `prek`, and `pytest` commands inside `./.venv`. You must always run these inside `./.venv`.
 - By default, run the full pytest suite. If running targeted tests, explain why.
-- Use `./scripts/build` for ESPHome firmware builds. It runs config validation
-  and compiles with `PLATFORMIO_BUILD_JOBS=1`.
+- Use `./scripts/build` for ESPHome firmware builds. It runs config validation,
+  then compiles with the profile's `toolchain: esp-idf`.
 - Before running `./scripts/build`, verify that config validation targets the
   intended `rtl433_native` source. The default firmware profile
-  (`rtl433-esphome-heltec-lora-32-v2.yaml`) may resolve the component from a
+  (`rtl433-esphome-heltec-lora-32-v2.yaml`) resolves the component from a
   published external ref instead of the local working tree. Do not start the
-  PlatformIO compile gate until the config points at the intended local
-  component or branch, especially when the known
-  `~/.platformio/platforms.lock` permission issue is likely.
-- The default profile uses `toolchain: esp-idf`, which generates no
-  `platformio.ini`. The preflight steps below apply only to profiles that still
-  use `toolchain: platformio`.
-- Use `./scripts/build --preflight` when the generated PlatformIO platform cache
-  may need repair before compiling.
-- Before OTA upload, run `./scripts/esphome-preflight` if Python, ESPHome, or
-  PlatformIO platform versions changed, or if a stale `espressif32@src-*`
-  platform cache may exist. Add `--update-global` only when you intentionally
-  want to refresh PlatformIO Core/global packages.
+  compile until the config points at the intended local component or branch.
 
 ## Error handling & logging
 

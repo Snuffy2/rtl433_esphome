@@ -64,6 +64,7 @@ from components.rtl433_native import (
     CONFIG_SCHEMA,
     DEFAULT_RADIO_CONFIG,
     ESPHOME_PROJECT_NAME,
+    LEDC_COMPAT_INCLUDE_FLAG,
     _validate_gateway_entity_names,
     _validate_known_sensor_keys,
     _validate_mapping,
@@ -104,7 +105,7 @@ EXPECTED_LIBRARIES = [
         None,
         "https://github.com/NorthernMan54/rtl_433_ESP.git#v0.7.0",
     ),
-    ("RadioLib", "^7.7.1", None),
+    ("jgromes/RadioLib", "^7.7.1", None),
     ("Networking", None, None),
     ("SPI", None, None),
     ("EEPROM", None, None),
@@ -1347,10 +1348,10 @@ async def test_to_code_uses_configured_radio_module(monkeypatch: pytest.MonkeyPa
         (Toolchain.ESP_IDF, "Network"),
     ],
 )
-async def test_to_code_uses_toolchain_network_library_name(
+async def test_to_code_uses_toolchain_specific_build_inputs(
     monkeypatch: pytest.MonkeyPatch, toolchain: Toolchain, network_library: str
 ) -> None:
-    """Request the Arduino Network library by the name each toolchain resolves."""
+    """Request toolchain-specific library names and include flags."""
 
     monkeypatch.setattr(CORE, "toolchain", toolchain)
     prefix = f"Toolchain {toolchain.value} Fixture"
@@ -1373,6 +1374,11 @@ async def test_to_code_uses_toolchain_network_library_name(
     other_network_library = ({"Network", "Networking"} - {network_library}).pop()
     assert network_library in library_names
     assert other_network_library not in library_names
+    # Native ESP-IDF builds ignore -I and -include flags, so only PlatformIO gets them.
+    platformio_flags = {ARDUINO_NETWORK_INCLUDE_FLAG, LEDC_COMPAT_INCLUDE_FLAG}
+    expect_platformio_flags = toolchain is Toolchain.PLATFORMIO
+    assert platformio_flags.issubset(fake_env.codegen.build_flags) is expect_platformio_flags
+    assert platformio_flags.isdisjoint(fake_env.codegen.build_flags) is not expect_platformio_flags
 
 
 def test_config_schema_expands_known_sensor_entities() -> None:
