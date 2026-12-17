@@ -20,7 +20,6 @@ from esphome.const import (
     CONF_ID,
     CONF_NAME,
     CONF_OTA,
-    CONF_PLATFORMIO_OPTIONS,
     CONF_PROJECT,
     CONF_VERSION,
 )
@@ -131,12 +130,9 @@ ARDUINO_NETWORK_INCLUDE_FLAG = (
     '-I"${platformio.packages_dir}/framework-arduinoespressif32/libraries/Network/src"'
 )
 LEDC_COMPAT_INCLUDE_FLAG = "-include src/esphome/components/rtl433_native/ledc_compat.h"
-RTL433_ESP_PREBUILD_SCRIPT = (
-    f"pre:{Path(__file__).resolve().parents[2] / 'scripts/platformio/rtl433_esp_prebuild.py'}"
-)
 RTL433_NATIVE_LIBRARIES = (
-    ("rtl_433_ESP", None, "https://github.com/NorthernMan54/rtl_433_ESP.git#v0.5.1"),
-    ("RadioLib", "^7.2.1", None),
+    ("rtl_433_ESP", None, "https://github.com/NorthernMan54/rtl_433_ESP.git#v0.7.0"),
+    ("RadioLib", "^7.7.1", None),
     ("Networking", None, None),
     ("SPI", None, None),
     ("EEPROM", None, None),
@@ -148,7 +144,6 @@ PLATFORMIO_NETWORK_LIBRARY = "Networking"
 ESP_IDF_NETWORK_LIBRARY = "Network"
 
 
-CONF_EXTRA_SCRIPTS = "extra_scripts"
 DEFAULT_RADIO_MODULE = "SX1278"
 SUPPORTED_RADIO_MODULES = frozenset({"CC1101", "SX1276", "SX1278"})
 DEFAULT_RADIO_FREQUENCY = 433.92
@@ -760,7 +755,6 @@ async def to_code(config: dict[str, Any]) -> None:
 
     _refresh_known_sensor_device_names(config)
     _set_backend_project_metadata()
-    _normalize_extra_scripts_platformio_option()
 
     cg.add_build_flag(ARDUINO_NETWORK_INCLUDE_FLAG)
     cg.add_build_flag(LEDC_COMPAT_INCLUDE_FLAG)
@@ -769,7 +763,6 @@ async def to_code(config: dict[str, Any]) -> None:
         # listener slot (ESPHOME_OTA_GLOBAL_LISTENER_COUNT in 2026.12+).
         ota.request_ota_state_listeners()
     cg.add_platformio_option("lib_ldf_mode", "chain+")
-    cg.add_platformio_option(CONF_EXTRA_SCRIPTS, [RTL433_ESP_PREBUILD_SCRIPT])
     radio_config = config[CONF_RADIO]
     radio_pins = radio_config[CONF_PINS]
     cg.add_build_flag(f"-DRF_{radio_config[CONF_MODULE]}")
@@ -883,22 +876,6 @@ def _toolchain_library_name(name: str) -> str:
     if name == PLATFORMIO_NETWORK_LIBRARY and CORE.using_toolchain_esp_idf:
         return ESP_IDF_NETWORK_LIBRARY
     return name
-
-
-def _normalize_extra_scripts_platformio_option() -> None:
-    """Normalize user extra scripts before ESPHome merges component scripts."""
-
-    core_config = CORE.config
-    if not isinstance(core_config, dict):
-        return
-
-    platformio_options = core_config.get(CONF_ESPHOME, {}).get(CONF_PLATFORMIO_OPTIONS)
-    if not isinstance(platformio_options, dict):
-        return
-
-    extra_scripts = platformio_options.get(CONF_EXTRA_SCRIPTS)
-    if isinstance(extra_scripts, str):
-        platformio_options[CONF_EXTRA_SCRIPTS] = [extra_scripts]
 
 
 def _set_backend_project_metadata() -> None:
