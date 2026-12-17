@@ -6,7 +6,7 @@ Use an ESPHome device as a local `rtl_433` receiver and expose selected temperat
 
 Start from the included `rtl433-esphome-heltec-lora-32-v2.yaml` file. It is the only profile in the repository today, and it targets a Heltec WiFi LoRa 32 V2-style ESP32 with an SX1278 radio at 433.92 MHz.
 
-The profile selects ESPHome's native `esp-idf` toolchain with the Arduino framework. ESPHome deprecated the `platformio` toolchain for ESP32 in 2026.12 and removes it in 2027.2.0, so do not switch a copied profile back to `platformio`. Component releases before 0.1.14 do not build with `esp-idf`; if you pin `rtl433_esphome_ref` to an older release, keep `toolchain: platformio` until you upgrade.
+The profile selects ESPHome's native `esp-idf` toolchain with the Arduino framework. ESPHome deprecated the `platformio` toolchain for ESP32 in 2026.12 and removes it in 2027.2.0, so do not switch a copied profile back to `platformio`. Component releases before 0.2.0 do not build with `esp-idf`; if you pin `rtl433_esphome_ref` to an older release, keep `toolchain: platformio` until you upgrade.
 
 Development and firmware builds from this repository do not support Intel (`x86_64`) macOS. Apple silicon macOS remains supported.
 
