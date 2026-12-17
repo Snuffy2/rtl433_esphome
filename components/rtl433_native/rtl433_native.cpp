@@ -10,8 +10,14 @@
 #include <limits>
 
 #include "esphome/components/json/json_util.h"
+#include "esphome/core/application.h"
 #include "esphome/core/log.h"
 #include "esphome/core/time.h"
+
+// Defined by rtl_433_ESP (signalDecoder.h, which also pulls in the rtl_433 C
+// headers). It sets only the decoder task's callback and message buffer;
+// rtl_433_ESP::setCallback() sets the status-report buffer as well.
+void _setCallback(rtl_433_ESPCallBack callback, char *messageBuffer, int bufferSize);
 
 namespace esphome::rtl433_native {
 
@@ -74,6 +80,12 @@ Gateway *Gateway::instance_ = nullptr;
 Gateway::Gateway() { instance_ = this; }
 
 void Gateway::setup() {
+  this->message_queue_ = xQueueCreate(MESSAGE_QUEUE_LENGTH, MESSAGE_BUFFER_SIZE);
+  if (this->message_queue_ == nullptr) {
+    ESP_LOGE(TAG, "Could not allocate the rtl_433 message queue");
+    this->mark_failed();
+    return;
+  }
   pinMode(this->led_pin_, OUTPUT);
   digitalWrite(this->led_pin_, LOW);
 #ifdef USE_OTA_STATE_LISTENER
@@ -91,7 +103,10 @@ void Gateway::setup() {
     this->unknown_packet_count_sensor_->publish_state(0);
   }
   this->rf_.initReceiver(RF_MODULE_RECEIVER_GPIO, RF_MODULE_FREQUENCY);
-  this->rf_.setCallback(&Gateway::process_dispatch, this->buffer_, sizeof(this->buffer_));
+  this->rf_.setCallback(&Gateway::process_dispatch, this->status_buffer_,
+                       sizeof(this->status_buffer_));
+  // setCallback() points the decoder task at the same buffer; give it its own.
+  _setCallback(&Gateway::process_dispatch, this->decoder_buffer_, sizeof(this->decoder_buffer_));
   this->rf_.enableReceiver();
 }
 
@@ -105,7 +120,8 @@ void Gateway::loop() {
   this->rf_.loop();
   const uint32_t loop_end_ms = millis();
   log_if_long_operation("Gateway::loop::rf_.loop", rf_loop_start_ms, loop_end_ms);
-  log_if_long_operation("Gateway::loop", loop_start_ms, loop_end_ms);
+  this->process_queued_messages();
+  log_if_long_operation("Gateway::loop", loop_start_ms, millis());
 }
 
 void Gateway::dump_config() {
@@ -254,7 +270,41 @@ void StatusButton::press_action() {
 
 void Gateway::process_dispatch(char *message) {
   if (Gateway::instance_ != nullptr) {
-    Gateway::instance_->process_message(message);
+    Gateway::instance_->enqueue_message(message);
+  }
+}
+
+void Gateway::enqueue_message(const char *message) {
+  // Runs on rtl_433_ESP's decoder task for packets, and on the main loop for
+  // status reports. Only copy the message here: parsing, state changes and
+  // publishing all happen on the main loop in process_queued_messages().
+  // `message` is always decoder_buffer_ or status_buffer_, so the queue can
+  // copy a full MESSAGE_BUFFER_SIZE slot from it.
+  if (this->message_queue_ == nullptr) {
+    return;
+  }
+  if (xQueueSend(this->message_queue_, message, 0) != pdTRUE) {
+    this->dropped_message_count_.fetch_add(1, std::memory_order_relaxed);
+    return;
+  }
+  App.wake_loop_threadsafe();
+}
+
+void Gateway::process_queued_messages() {
+  // Bound the work per loop so a burst cannot hold the main loop; anything left
+  // is handled on the next iteration.
+  for (std::size_t processed = 0; processed < MESSAGE_QUEUE_LENGTH; ++processed) {
+    if (xQueueReceive(this->message_queue_, this->message_buffer_, 0) != pdTRUE) {
+      break;
+    }
+    this->message_buffer_[MESSAGE_BUFFER_SIZE - 1] = '\0';
+    this->process_message(this->message_buffer_);
+  }
+  const uint32_t dropped = this->dropped_message_count_.load(std::memory_order_relaxed);
+  if (dropped != this->reported_dropped_message_count_) {
+    ESP_LOGW(TAG, "Dropped %u rtl_433 messages: the message queue was full",
+             static_cast<unsigned>(dropped - this->reported_dropped_message_count_));
+    this->reported_dropped_message_count_ = dropped;
   }
 }
 
