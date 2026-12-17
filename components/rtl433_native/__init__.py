@@ -132,7 +132,9 @@ ARDUINO_NETWORK_INCLUDE_FLAG = (
 LEDC_COMPAT_INCLUDE_FLAG = "-include src/esphome/components/rtl433_native/ledc_compat.h"
 RTL433_NATIVE_LIBRARIES = (
     ("rtl_433_ESP", None, "https://github.com/NorthernMan54/rtl_433_ESP.git#v0.7.0"),
-    ("RadioLib", "^7.7.1", None),
+    # rtl_433_ESP declares RadioLib as jgromes/RadioLib; use the same name so the
+    # ESP-IDF toolchain resolves a single copy.
+    ("jgromes/RadioLib", "^7.7.1", None),
     ("Networking", None, None),
     ("SPI", None, None),
     ("EEPROM", None, None),
@@ -756,8 +758,11 @@ async def to_code(config: dict[str, Any]) -> None:
     _refresh_known_sensor_device_names(config)
     _set_backend_project_metadata()
 
-    cg.add_build_flag(ARDUINO_NETWORK_INCLUDE_FLAG)
-    cg.add_build_flag(LEDC_COMPAT_INCLUDE_FLAG)
+    if not CORE.using_toolchain_esp_idf:
+        # PlatformIO builds need these. Native ESP-IDF builds pass only -D, -W and
+        # -Wl flags, and compile without them.
+        cg.add_build_flag(ARDUINO_NETWORK_INCLUDE_FLAG)
+        cg.add_build_flag(LEDC_COMPAT_INCLUDE_FLAG)
     if CONF_OTA in (CORE.config or {}):
         # Use the OTA API so ESPHome also reserves this gateway's global
         # listener slot (ESPHOME_OTA_GLOBAL_LISTENER_COUNT in 2026.12+).

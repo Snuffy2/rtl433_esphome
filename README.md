@@ -247,7 +247,6 @@ uv sync --dev
 ### Build behavior
 
 - Validates the ESPHome config.
-- Compiles with `PLATFORMIO_BUILD_JOBS=1` (applies to `platformio` toolchain profiles).
 - Compiles with `UV_NO_CONFIG=1` so this repository's `[tool.uv]` overrides do not leak into the Python environment ESPHome installs for ESP-IDF. ESP-IDF 6.1 pins `cryptography<49`, so that environment stays on `cryptography` 48.x until Espressif raises the limit; the repository's own `.venv` keeps the security overrides.
 - With `--firmware-output PATH`, writes the path of the built `firmware.ota.bin` (the OTA app image) to `PATH`.
 - Builds `rtl433-esphome-heltec-lora-32-v2.yaml` by default.
@@ -265,13 +264,5 @@ RTL433_ESPHOME_REF=v0.1.0 ./scripts/build
 ```bash
 FIRMWARE_CONFIG=path/to/another-board.yaml ./scripts/build
 ```
-
-### Preflight options
-
-These repair PlatformIO caches, so they only apply to profiles that still use `toolchain: platformio`. The default profile uses `esp-idf` and does not generate a `platformio.ini`.
-
-- `./scripts/build --preflight`: regenerate PlatformIO config and repair stale generated platform cache before compiling.
-- `./scripts/esphome-preflight`: run manually before OTA upload after Python, ESPHome, or PlatformIO changes.
-- `--update-global`: also refresh PlatformIO Core/global packages.
 
 </details>

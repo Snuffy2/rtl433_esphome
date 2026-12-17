@@ -7,8 +7,6 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-run_preflight=0
-update_global=0
 firmware_config="${FIRMWARE_CONFIG:-rtl433-esphome-heltec-lora-32-v2.yaml}"
 firmware_output=""
 rtl433_esphome_url="${RTL433_ESPHOME_URL:-}"
@@ -18,41 +16,11 @@ firmware_config_dir="$(cd "$(dirname "$firmware_config")" && pwd)"
 esphome_build_root="$firmware_config_dir/.esphome/build"
 
 usage() {
-  echo "Usage: ./scripts/build [--preflight] [--update-global] [--firmware-output PATH]" >&2
-}
-
-generated_platformio_ini() {
-  local candidate
-  local latest=""
-
-  if [[ ! -d "$esphome_build_root" ]]; then
-    echo "No generated PlatformIO build directory found under $esphome_build_root." >&2
-    exit 1
-  fi
-
-  while IFS= read -r candidate; do
-    if [[ -z "$latest" || "$candidate" -nt "$latest" ]]; then
-      latest="$candidate"
-    fi
-  done < <(find "$esphome_build_root" -mindepth 2 -maxdepth 2 -name platformio.ini -type f -print)
-
-  if [[ -z "$latest" ]]; then
-    echo "No generated PlatformIO config found under $esphome_build_root." >&2
-    exit 1
-  fi
-
-  printf '%s\n' "$latest"
+  echo "Usage: ./scripts/build [--firmware-output PATH]" >&2
 }
 
 while [[ "$#" -gt 0 ]]; do
   case "$1" in
-    --preflight)
-      run_preflight=1
-      ;;
-    --update-global)
-      run_preflight=1
-      update_global=1
-      ;;
     --firmware-output)
       [[ "$#" -ge 2 ]] || {
         usage
@@ -94,18 +62,7 @@ esphome_compile_command=(env UV_NO_CONFIG=1 "${esphome_command[@]}" compile)
 
 "${esphome_command[@]}" config "$firmware_config"
 
-if [[ "$run_preflight" -eq 1 ]]; then
-  "${esphome_compile_command[@]}" --only-generate "$firmware_config"
-  platformio_ini="$(generated_platformio_ini)"
-
-  if [[ "$update_global" -eq 1 ]]; then
-    ./scripts/esphome-preflight --update-global "$platformio_ini"
-  else
-    ./scripts/esphome-preflight "$platformio_ini"
-  fi
-fi
-
-PLATFORMIO_BUILD_JOBS=1 "${esphome_compile_command[@]}" "$firmware_config"
+"${esphome_compile_command[@]}" "$firmware_config"
 
 if [[ -n "$firmware_output" ]]; then
   firmware_files=()

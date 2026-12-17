@@ -35,20 +35,14 @@ def copy_script(tmp_path: Path, name: str) -> Path:
 
 def install_python_stub(
     tmp_path: Path,
-    generated_platformio_ini: Path | None = None,
     generated_firmware: Path | None = None,
-    generated_component_ref: str = "latest",
 ) -> Path:
     """Install a fake venv Python executable that logs invocations.
 
     Args:
         tmp_path: Temporary repository root.
-        generated_platformio_ini: Optional PlatformIO config to create when
-            the fake ESPHome command generates build files.
         generated_firmware: Optional firmware file to create when the fake
             ESPHome command compiles.
-        generated_component_ref: Component ref expected for the fake ESPHome
-            command that generates build files.
 
     Returns:
         Path to the invocation log file. The ``UV_NO_CONFIG`` value seen by each
@@ -65,23 +59,6 @@ def install_python_stub(
             f"{shlex.quote(str(log_path.with_name('uv-no-config.log')))}"
         ),
     ]
-    if generated_platformio_ini is not None:
-        script_lines.extend(
-            [
-                (
-                    'if [[ "$*" == '
-                    f'"-m esphome -s rtl433_esphome_ref {generated_component_ref} '
-                    f'compile --only-generate {FIRMWARE_CONFIG}" ]]; then'
-                ),
-                f"  mkdir -p {shlex.quote(str(generated_platformio_ini.parent))}",
-                (
-                    "  printf '%s\\n' "
-                    "'platform=https://example.invalid/generated.zip' "
-                    f"> {shlex.quote(str(generated_platformio_ini))}"
-                ),
-                "fi",
-            ]
-        )
     if generated_firmware is not None:
         script_lines.extend(
             [
@@ -94,25 +71,6 @@ def install_python_stub(
     python_path.write_text("\n".join(script_lines) + "\n", encoding="utf-8")
     python_path.chmod(0o755)
     return log_path
-
-
-def install_preflight_stub(tmp_path: Path) -> Path:
-    """Install a fake preflight executable that logs invocations.
-
-    Args:
-        tmp_path: Temporary repository root.
-
-    Returns:
-        Path to the invocation log file.
-    """
-    preflight_log = tmp_path / "preflight.log"
-    preflight = tmp_path / "scripts" / "esphome-preflight"
-    preflight.write_text(
-        f"#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> {preflight_log}\n",
-        encoding="utf-8",
-    )
-    preflight.chmod(0o755)
-    return preflight_log
 
 
 def run_script(
@@ -196,11 +154,10 @@ def assert_esphome_invocations(
     return commands
 
 
-def test_build_defaults_to_compile_without_preflight(tmp_path: Path) -> None:
-    """The default build path should not run package-maintenance preflight."""
+def test_build_validates_then_compiles(tmp_path: Path) -> None:
+    """The default build validates the config, then compiles it."""
     script = copy_script(tmp_path, "build")
     python_log = install_python_stub(tmp_path)
-    preflight_log = install_preflight_stub(tmp_path)
 
     result = run_script(script)
 
@@ -210,7 +167,6 @@ def test_build_defaults_to_compile_without_preflight(tmp_path: Path) -> None:
         {"rtl433_esphome_ref": "latest"},
         {"config": 1, "compile": 1},
     )
-    assert not preflight_log.exists()
     # Only compile installs ESP-IDF's Python environment (via `uv pip install` from
     # the repo root), so only compile runs without the repo's uv overrides.
     uv_no_config = python_log.with_name("uv-no-config.log").read_text(encoding="utf-8")
@@ -301,66 +257,3 @@ def test_build_rejects_ambiguous_firmware_output(tmp_path: Path, firmware_count:
 
     assert result.returncode == 1
     assert f"found {firmware_count}" in result.stderr
-
-
-@pytest.mark.parametrize(
-    ("extra_args", "update_global"),
-    [
-        (("--update-global",), True),
-        ((), False),
-    ],
-)
-def test_build_preflight_modes(
-    tmp_path: Path, extra_args: tuple[str, ...], update_global: bool
-) -> None:
-    """Preflight builds should pass the freshly generated PlatformIO config."""
-    script = copy_script(tmp_path, "build")
-    stale_platformio_ini = tmp_path / ".esphome" / "build" / "old-node" / "platformio.ini"
-    stale_platformio_ini.parent.mkdir(parents=True)
-    stale_platformio_ini.write_text(
-        "platform=https://example.invalid/stale.zip\n",
-        encoding="utf-8",
-    )
-    os.utime(stale_platformio_ini, (1, 1))
-    generated_platformio_ini = tmp_path / ".esphome" / "build" / "generated-node" / "platformio.ini"
-    install_python_stub(tmp_path, generated_platformio_ini=generated_platformio_ini)
-    preflight_log = install_preflight_stub(tmp_path)
-
-    result = run_script(script, "--preflight", *extra_args)
-
-    assert result.returncode == 0, result.stderr
-    esphome_commands = assert_esphome_invocations(
-        tmp_path / "python.log",
-        {"rtl433_esphome_ref": "latest"},
-        {"config": 1, "compile": 2},
-    )
-    assert sum("--only-generate" in command for command in esphome_commands) == 1
-    assert sum("--only-generate" not in command for command in esphome_commands) == 2
-    preflight_commands = read_logged_arguments(preflight_log)
-    assert len(preflight_commands) == 1
-    assert str(generated_platformio_ini) in preflight_commands[0]
-    assert ("--update-global" in preflight_commands[0]) is update_global
-
-
-def test_esphome_preflight_discovers_generated_platformio_ini(tmp_path: Path) -> None:
-    """Preflight should discover the generated PlatformIO config dynamically."""
-    script = copy_script(tmp_path, "esphome-preflight")
-    python_log = install_python_stub(tmp_path)
-    platformio_ini = tmp_path / ".esphome" / "build" / "renamed-node" / "platformio.ini"
-    platformio_ini.parent.mkdir(parents=True)
-    platformio_ini.write_text(
-        "platform=https://example.invalid/platform-espressif32.zip\n",
-        encoding="utf-8",
-    )
-
-    result = run_script(script)
-
-    assert result.returncode == 0, result.stderr
-    commands = read_logged_arguments(python_log)
-    assert len(commands) == 1
-    assert has_option(commands[0], "-m", "platformio")
-    assert "pkg" in commands[0]
-    assert "install" in commands[0]
-    assert "-g" in commands[0]
-    assert "-f" in commands[0]
-    assert has_option(commands[0], "-p", "https://example.invalid/platform-espressif32.zip")
