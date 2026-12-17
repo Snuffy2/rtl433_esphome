@@ -17,7 +17,7 @@ esphome:
 
 esp32:
   board: heltec_wifi_kit_32_v2
-  toolchain: platformio
+  toolchain: esp-idf
   framework:
     type: arduino
 

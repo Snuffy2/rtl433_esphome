@@ -84,10 +84,18 @@ if [[ -n "$rtl433_esphome_url" ]]; then
 fi
 esphome_command+=(-s rtl433_esphome_ref "$rtl433_esphome_ref")
 
+# Compiling with the ESP-IDF toolchain installs ESP-IDF's Python environment with
+# `uv pip install` from this directory. UV_NO_CONFIG keeps this repo's [tool.uv]
+# overrides out of that install: ESP-IDF 6.1 pins cryptography<49, which conflicts
+# with the repo's cryptography>=50 security override. That environment therefore
+# stays on cryptography 48.x (CVE-2026-69247/69248/69249) until Espressif raises
+# its constraint. The repo's own .venv keeps the overrides.
+esphome_compile_command=(env UV_NO_CONFIG=1 "${esphome_command[@]}" compile)
+
 "${esphome_command[@]}" config "$firmware_config"
 
 if [[ "$run_preflight" -eq 1 ]]; then
-  "${esphome_command[@]}" compile --only-generate "$firmware_config"
+  "${esphome_compile_command[@]}" --only-generate "$firmware_config"
   platformio_ini="$(generated_platformio_ini)"
 
   if [[ "$update_global" -eq 1 ]]; then
@@ -97,15 +105,15 @@ if [[ "$run_preflight" -eq 1 ]]; then
   fi
 fi
 
-PLATFORMIO_BUILD_JOBS=1 "${esphome_command[@]}" compile "$firmware_config"
+PLATFORMIO_BUILD_JOBS=1 "${esphome_compile_command[@]}" "$firmware_config"
 
 if [[ -n "$firmware_output" ]]; then
   firmware_files=()
   while IFS= read -r candidate; do
     firmware_files+=("$candidate")
-  done < <(find "$esphome_build_root" -type f -name firmware.bin -print | sort)
+  done < <(find "$esphome_build_root" -type f -name firmware.ota.bin -print | sort)
   [[ "${#firmware_files[@]}" -eq 1 ]] || {
-    echo "Expected exactly one firmware.bin under $esphome_build_root; found ${#firmware_files[@]}." >&2
+    echo "Expected exactly one firmware.ota.bin under $esphome_build_root; found ${#firmware_files[@]}." >&2
     exit 1
   }
   printf '%s\n' "${firmware_files[0]}" > "$firmware_output"

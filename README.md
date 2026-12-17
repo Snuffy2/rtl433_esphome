@@ -6,7 +6,7 @@ Use an ESPHome device as a local `rtl_433` receiver and expose selected temperat
 
 Start from the included `rtl433-esphome-heltec-lora-32-v2.yaml` file. It is the only profile in the repository today, and it targets a Heltec WiFi LoRa 32 V2-style ESP32 with an SX1278 radio at 433.92 MHz.
 
-The profile explicitly selects ESPHome's `platformio` toolchain because the component uses PlatformIO build hooks. Keep this setting when copying the profile; ESPHome 2026.7 and newer otherwise default ESP32 builds to the native ESP-IDF toolchain.
+The profile selects ESPHome's native `esp-idf` toolchain with the Arduino framework. ESPHome deprecated the `platformio` toolchain for ESP32 in 2026.12 and removes it in 2027.2.0, so do not switch a copied profile back to `platformio`. Component releases before 0.2.0 do not build with `esp-idf`; if you pin `rtl433_esphome_ref` to an older release, keep `toolchain: platformio` until you upgrade.
 
 Development and firmware builds from this repository do not support Intel (`x86_64`) macOS. Apple silicon macOS remains supported.
 
@@ -247,7 +247,9 @@ uv sync --dev
 ### Build behavior
 
 - Validates the ESPHome config.
-- Compiles with `PLATFORMIO_BUILD_JOBS=1`.
+- Compiles with `PLATFORMIO_BUILD_JOBS=1` (applies to `platformio` toolchain profiles).
+- Compiles with `UV_NO_CONFIG=1` so this repository's `[tool.uv]` overrides do not leak into the Python environment ESPHome installs for ESP-IDF. ESP-IDF 6.1 pins `cryptography<49`, so that environment stays on `cryptography` 48.x until Espressif raises the limit; the repository's own `.venv` keeps the security overrides.
+- With `--firmware-output PATH`, writes the path of the built `firmware.ota.bin` (the OTA app image) to `PATH`.
 - Builds `rtl433-esphome-heltec-lora-32-v2.yaml` by default.
 - Passes `rtl433_esphome_ref` through to ESPHome as the external component Git ref.
 - Uses the moving `latest` Git tag by default.
@@ -265,6 +267,8 @@ FIRMWARE_CONFIG=path/to/another-board.yaml ./scripts/build
 ```
 
 ### Preflight options
+
+These repair PlatformIO caches, so they only apply to profiles that still use `toolchain: platformio`. The default profile uses `esp-idf` and does not generate a `platformio.ini`.
 
 - `./scripts/build --preflight`: regenerate PlatformIO config and repair stale generated platform cache before compiling.
 - `./scripts/esphome-preflight`: run manually before OTA upload after Python, ESPHome, or PlatformIO changes.

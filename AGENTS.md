@@ -45,6 +45,9 @@
   PlatformIO compile gate until the config points at the intended local
   component or branch, especially when the known
   `~/.platformio/platforms.lock` permission issue is likely.
+- The default profile uses `toolchain: esp-idf`, which generates no
+  `platformio.ini`. The preflight steps below apply only to profiles that still
+  use `toolchain: platformio`.
 - Use `./scripts/build --preflight` when the generated PlatformIO platform cache
   may need repair before compiling.
 - Before OTA upload, run `./scripts/esphome-preflight` if Python, ESPHome, or
