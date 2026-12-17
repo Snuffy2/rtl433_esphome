@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -25,6 +26,9 @@
 
 #include "rtl433_state.h"
 
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+
 #undef yield
 #undef millis
 #undef micros
@@ -36,6 +40,9 @@
 namespace esphome::rtl433_native {
 
 constexpr std::size_t MAPPING_TEXT_MAX_LENGTH = 240;
+constexpr std::size_t MESSAGE_BUFFER_SIZE = 512;
+// Decoded messages waiting for the main loop. Each slot holds one full buffer.
+constexpr std::size_t MESSAGE_QUEUE_LENGTH = 8;
 
 struct SavedLogicalState {
   bool has_value{false};
@@ -111,7 +118,16 @@ class Gateway : public Component
 
  protected:
   rtl_433_ESP rf_{};
-  char buffer_[512]{};
+  // rtl_433_ESP writes decoded packets into decoder_buffer_ on its decoder task,
+  // and status reports into status_buffer_ on the main loop. Separate buffers
+  // keep the two writers from overwriting each other.
+  char decoder_buffer_[MESSAGE_BUFFER_SIZE]{};
+  char status_buffer_[MESSAGE_BUFFER_SIZE]{};
+  // Main-loop copy of one queued message while it is processed.
+  char message_buffer_[MESSAGE_BUFFER_SIZE]{};
+  QueueHandle_t message_queue_{nullptr};
+  std::atomic<uint32_t> dropped_message_count_{0};
+  uint32_t reported_dropped_message_count_{0};
   esphome::rtl433_native::GatewayState state_{};
   std::unordered_map<std::string, EntitySet> entities_{};
   std::vector<std::string> logical_keys_{};
@@ -158,6 +174,8 @@ class Gateway : public Component
   static Gateway *instance_;
 
   static void process_dispatch(char *message);
+  void enqueue_message(const char *message);
+  void process_queued_messages();
   void process_message(char *message);
   void queue_restore_saved_states();
   void restore_next_saved_state();
